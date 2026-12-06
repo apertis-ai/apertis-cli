@@ -4,6 +4,9 @@ import { usageCommand } from "./commands/usage.js";
 import { modelsCommand } from "./commands/models.js";
 import { benchmarkCommand } from "./commands/benchmark.js";
 import { setKeyCommand, showConfigCommand } from "./commands/config.js";
+import { initCommand, defaultInitDeps } from "./commands/init.js";
+import { uninstallCommand } from "./commands/uninstall.js";
+import { VERSION, childEnv, confirmTty, spawnRunner } from "./lib/install.js";
 import { redactSecrets } from "./lib/format.js";
 import type { GlobalOptions } from "./commands/options.js";
 
@@ -14,7 +17,7 @@ program
   .description(
     "Apertis CLI — usage, cost, and model benchmarks for the Apertis API gateway.",
   )
-  .version("0.1.0")
+  .version(VERSION)
   .option("-k, --key <key>", "Apertis API key (overrides env and config file)")
   .option(
     "--base-url <url>",
@@ -62,6 +65,33 @@ program
       runs: Math.max(1, parseInt(o.runs, 10) || 3),
       prompt: o.prompt,
       maxTokens: Math.max(1, parseInt(o.maxTokens, 10) || 64),
+    });
+  });
+
+program
+  .command("init")
+  .description("Set up the CLI, the Apertis skills and your API key in one step")
+  .option("-y, --yes", "Answer yes to every prompt")
+  .option("--agent <ids>", "Agents to install skills for: claude-code,codex,cursor (default: detected)")
+  .option("--skip-cli", "Do not install the CLI globally")
+  .option("--skip-skills", "Do not install the skills")
+  .option("--no-verify", "Do not check the key against the API")
+  .option("--dry-run", "Print what would happen and change nothing")
+  .action(async (_o: unknown, cmd: Command) => {
+    process.exitCode = await initCommand(globals(cmd), defaultInitDeps());
+  });
+
+program
+  .command("uninstall")
+  .description("Remove what `apertis init` set up")
+  .option("-y, --yes", "Do not ask for confirmation")
+  .option("--skip-skills", "Keep the installed skills")
+  .action(async (_o: unknown, cmd: Command) => {
+    process.exitCode = await uninstallCommand(cmd.opts(), {
+      env: process.env,
+      run: spawnRunner,
+      confirm: confirmTty,
+      out: (line) => console.log(line),
     });
   });
 
