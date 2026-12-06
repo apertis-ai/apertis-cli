@@ -58,6 +58,7 @@ export function readConfigFile(): ApertisConfig | null {
 export function writeConfigFile(update: ApertisConfig): string {
   const dir = configDir();
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true, mode: 0o700 });
+  chmodSync(dir, 0o700);
   const current = readConfigFile() ?? {};
   const merged = { ...current, ...update };
   const path = configPath();

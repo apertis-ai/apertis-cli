@@ -1,7 +1,7 @@
 {
   "name": "@apertis/cli",
-  "version": "0.1.0",
-  "description": "Apertis CLI — usage, cost, and model benchmarks for the Apertis API gateway (500+ models, OpenAI-compatible).",
+  "version": "0.2.0",
+  "description": "Apertis CLI — one-line setup of the CLI, agent skills and API key, plus usage, cost, and model benchmarks for the Apertis API gateway (500+ models, OpenAI-compatible).",
   "keywords": [
     "apertis",
     "llm",

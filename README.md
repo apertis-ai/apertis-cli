@@ -10,6 +10,43 @@ measured cost** across models — straight from your terminal.
 
 OpenAI-compatible gateway, one command to check what you're spending.
 
+## One-line setup
+
+```bash
+npx -y @apertis/cli@latest init
+```
+
+`init` asks for your API key without echoing it (or reads `APERTIS_API_KEY` when it is set),
+checks it against the API, and then:
+
+1. saves it to `~/.apertis/config.json` and `~/.apertis/env` (both 0600);
+2. adds two lines to `~/.zshrc` or `~/.bashrc` that load `~/.apertis/env`, so agents started
+   from a new terminal see `APERTIS_API_KEY` (it asks first);
+3. installs the `apertis` command globally (`npm install -g @apertis/cli`);
+4. installs the [Apertis skills](https://github.com/apertis-ai/apertis-skills) for every coding
+   agent it finds: Claude Code, Codex and Cursor.
+
+It ends with one line per step (`done`, `skipped` or `failed`) and exits non-zero when a step
+failed, printing the command to run by hand. The key is never printed (only `sk-…last4`), never
+passed to another program on its command line, and removed from the environment of the programs
+`init` starts. The skills CLI (pinned to `skills@1.10.1`) runs with `DISABLE_TELEMETRY=1`.
+
+| Flag | Description |
+|------|-------------|
+| `-y, --yes` | Answer yes to every prompt |
+| `--agent <ids>` | Install skills for these agents only: `claude-code,codex,cursor` |
+| `--skip-cli` | Do not install the CLI globally |
+| `--skip-skills` | Do not install the skills |
+| `--no-verify` | Do not check the key against the API |
+| `--dry-run` | Print what would happen and change nothing |
+
+To undo everything `init` did:
+
+```bash
+apertis uninstall          # removes the skills, the shell lines and ~/.apertis
+npm uninstall -g @apertis/cli
+```
+
 ## Install
 
 ```bash
@@ -26,7 +63,7 @@ npx @apertis/cli usage
 
 ## Setup
 
-Get an API key at <https://apertis.ai>, then provide it any of these ways
+Get an API key at <https://apertis.ai>. `apertis init` (above) saves it for you; or provide it any of these ways
 (highest precedence first):
 
 ```bash

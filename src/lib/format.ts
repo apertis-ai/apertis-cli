@@ -64,3 +64,17 @@ export function renderTable(
 export const ok = (s: string): string => pc.green(s);
 export const warn = (s: string): string => pc.yellow(s);
 export const dim = (s: string): string => pc.dim(s);
+export const fail = (s: string): string => pc.red(s);
+
+export interface Step {
+  name: string;
+  status: "done" | "skipped" | "failed";
+  detail: string;
+}
+
+export function summary(steps: Step[]): string {
+  const paint = { done: ok, skipped: warn, failed: fail };
+  return steps
+    .map((s) => `  ${s.name.padEnd(7)} ${paint[s.status](s.status.padEnd(7))} ${s.detail}`)
+    .join("\n");
+}
