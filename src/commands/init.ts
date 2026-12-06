@@ -12,10 +12,14 @@ import {
 import { AGENTS, detectAgents, parseAgents, type AgentInfo } from "../lib/agents.js";
 import {
   KEY_PATTERN,
+  childEnv,
   SKILLS_SOURCE,
   VERSION,
   addBlock,
-  childEnv,
+  readMarker,
+  skillsEnv,
+  writeMarker,
+  SKILLS_CLI,
   confirmTty,
   envFileText,
   hasBlock,
@@ -74,8 +78,9 @@ export async function initCommand(opts: InitOptions, deps: InitDeps): Promise<nu
   const agents: AgentInfo[] = opts.agent ? parseAgents(opts.agent) : detectAgents(home, env);
   const envPath = join(configDir(), "env");
   const profile = profilePath(home, env);
+  const cliEnv = childEnv(env);
   const cliArgs = ["install", "-g", `@apertis/cli@${VERSION}`];
-  const skillsArgs = ["-y", "skills", "add", SKILLS_SOURCE, "-g", "-y", "-a", ...agents.map((a) => a.id)];
+  const skillsArgs = ["-y", SKILLS_CLI, "add", SKILLS_SOURCE, "-g", "-y", "-a", ...agents.map((a) => a.id)];
 
   if (opts.dryRun) {
     out("init --dry-run: nothing is written or installed.");
@@ -110,13 +115,22 @@ export async function initCommand(opts: InitOptions, deps: InitDeps): Promise<nu
       return 1;
     }
   }
-  if (saved?.apiKey && saved.apiKey !== key && !(await ask(`Replace the saved key ${maskKey(saved.apiKey)}?`))) {
-    key = saved.apiKey;
+  const prev = readMarker();
+  const hadConfig = existsSync(configPath());
+  const reusable = saved?.apiKey && KEY_PATTERN.test(saved.apiKey) ? saved.apiKey : undefined;
+  let wroteKey = false;
+  if (reusable && reusable !== key && !(await ask(`Replace the saved key ${maskKey(reusable)}?`))) {
+    key = reusable;
     steps.push({ name: "key", status: "skipped", detail: `kept the saved key ${maskKey(key)}` });
   } else {
     writeConfigFile({ apiKey: key, ...(opts.baseUrl ? { baseUrl: opts.baseUrl } : {}) });
+    wroteKey = true;
     steps.push({ name: "key", status: "done", detail: `${maskKey(key)} saved to ${configPath()}` });
   }
+  writeMarker({
+    createdConfig: prev ? prev.createdConfig : !hadConfig,
+    wroteKey: (prev?.wroteKey ?? false) || wroteKey,
+  });
 
   if (existsSync(envPath)) chmodSync(envPath, 0o600);
   writeFileSync(envPath, envFileText(key), { mode: 0o600 });
@@ -124,21 +138,29 @@ export async function initCommand(opts: InitOptions, deps: InitDeps): Promise<nu
   if (!profile) {
     steps.push({ name: "env", status: "skipped", detail: `add \`. "${envPath}"\` to your shell startup file` });
   } else {
-    const text = existsSync(profile) ? readFileSync(profile, "utf8") : "";
-    if (hasBlock(text)) {
-      steps.push({ name: "env", status: "done", detail: `${profile} already loads ${envPath}` });
-    } else if (await ask(`Load APERTIS_API_KEY in new shells by adding two lines to ${profile}?`)) {
-      writeFileSync(profile, addBlock(text, envPath));
-      steps.push({ name: "env", status: "done", detail: `${profile} loads ${envPath}; open a new terminal` });
-    } else {
-      steps.push({ name: "env", status: "skipped", detail: `add \`. "${envPath}"\` to ${profile}` });
+    try {
+      const text = existsSync(profile) ? readFileSync(profile, "latin1") : "";
+      if (hasBlock(text)) {
+        steps.push({ name: "env", status: "done", detail: `${profile} already loads ${envPath}` });
+      } else if (await ask(`Load APERTIS_API_KEY in new shells by adding two lines to ${profile}?`)) {
+        writeFileSync(profile, addBlock(text, envPath), "latin1");
+        steps.push({ name: "env", status: "done", detail: `${profile} loads ${envPath}; open a new terminal` });
+      } else {
+        steps.push({ name: "env", status: "skipped", detail: `add \`. "${envPath}"\` to ${profile}` });
+      }
+    } catch (err) {
+      steps.push({
+        name: "env",
+        status: "failed",
+        detail: `could not edit ${profile} (${(err as Error).message}); add \`. "${envPath}"\` yourself`,
+      });
     }
   }
 
-  const child = childEnv(env);
+  const child = skillsEnv(env);
   if (opts.skipCli) {
     steps.push({ name: "cli", status: "skipped", detail: "--skip-cli" });
-  } else if (deps.run("npm", cliArgs, child) === 0) {
+  } else if (deps.run("npm", cliArgs, cliEnv) === 0) {
     steps.push({ name: "cli", status: "done", detail: `apertis ${VERSION} installed globally` });
   } else {
     steps.push({ name: "cli", status: "failed", detail: `run \`npm ${cliArgs.join(" ")}\` yourself (it may need sudo)` });

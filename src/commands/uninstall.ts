@@ -1,8 +1,18 @@
 import { existsSync, readFileSync, readdirSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { configDir, configPath } from "../lib/config.js";
-import { SKILLS_SOURCE, childEnv, hasBlock, removeBlock, type Runner } from "../lib/install.js";
+import { configDir, configPath, writeConfigFile } from "../lib/config.js";
+import {
+  PROFILE_FILES,
+  SKILLS_CLI,
+  SKILLS_SOURCE,
+  hasBlock,
+  readMarker,
+  removeBlock,
+  removeMarker,
+  skillsEnv,
+  type Runner,
+} from "../lib/install.js";
 import { summary, type Step } from "../lib/format.js";
 
 export interface UninstallOptions {
@@ -29,37 +39,59 @@ export async function uninstallCommand(opts: UninstallOptions, deps: UninstallDe
   if (opts.skipSkills) {
     steps.push({ name: "skills", status: "skipped", detail: "--skip-skills" });
   } else {
-    const args = ["-y", "skills", "remove", SKILLS_SOURCE, "-g", "-y"];
+    const args = ["-y", SKILLS_CLI, "remove", SKILLS_SOURCE, "-g", "-y"];
     steps.push(
-      deps.run("npx", args, childEnv(deps.env)) === 0
+      deps.run("npx", args, skillsEnv(deps.env)) === 0
         ? { name: "skills", status: "done", detail: `removed ${SKILLS_SOURCE}` }
         : { name: "skills", status: "failed", detail: `run \`npx ${args.join(" ")}\` yourself` },
     );
   }
 
   const edited: string[] = [];
-  for (const name of [".zshrc", ".bashrc"]) {
+  const stuck: string[] = [];
+  for (const name of PROFILE_FILES) {
     const p = join(home, name);
-    if (!existsSync(p)) continue;
-    const text = readFileSync(p, "utf8");
-    if (!hasBlock(text)) continue;
-    writeFileSync(p, removeBlock(text));
-    edited.push(p);
+    try {
+      if (!existsSync(p)) continue;
+      const text = readFileSync(p, "latin1");
+      if (!hasBlock(text)) continue;
+      let after = text;
+      for (let next = removeBlock(after); next !== after; next = removeBlock(after)) after = next;
+      if (after !== text) writeFileSync(p, after, "latin1");
+      (hasBlock(after) ? stuck : edited).push(p);
+    } catch {
+      stuck.push(p);
+    }
   }
-  steps.push({
-    name: "env",
-    status: edited.length ? "done" : "skipped",
-    detail: edited.length ? `removed the apertis block from ${edited.join(", ")}` : "no apertis block in .zshrc or .bashrc",
-  });
+  steps.push(
+    stuck.length
+      ? { name: "env", status: "failed", detail: `remove the lines between "# >>> apertis >>>" and "# <<< apertis <<<" in ${stuck.join(", ")} yourself` }
+      : edited.length
+        ? { name: "env", status: "done", detail: `removed the apertis block from ${edited.join(", ")}` }
+        : { name: "env", status: "skipped", detail: `no apertis block in ${PROFILE_FILES.join(", ")}` },
+  );
 
+  const marker = readMarker();
+  const removed: string[] = [];
+  const envFile = join(configDir(), "env");
+  if (existsSync(envFile)) {
+    rmSync(envFile);
+    removed.push(envFile);
+  }
+  if (marker?.createdConfig && existsSync(configPath())) {
+    rmSync(configPath());
+    removed.push(configPath());
+  } else if (marker?.wroteKey && existsSync(configPath())) {
+    writeConfigFile({ apiKey: undefined });
+    removed.push(`the key in ${configPath()} (other settings kept)`);
+  }
+  removeMarker();
   const dir = configDir();
-  const removed = [join(dir, "env"), configPath()].filter((p) => existsSync(p));
-  for (const p of removed) rmSync(p);
   if (existsSync(dir) && readdirSync(dir).length === 0) rmdirSync(dir);
   steps.push({
     name: "key",
     status: removed.length ? "done" : "skipped",
-    detail: removed.length ? `deleted ${removed.join(", ")}` : `nothing saved in ${dir}`,
+    detail: removed.length ? `deleted ${removed.join(", ")}` : `nothing init saved in ${dir}`,
   });
 
   out(summary(steps));

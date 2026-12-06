@@ -1,9 +1,13 @@
 import { spawnSync } from "node:child_process";
 import { createInterface } from "node:readline";
 import { basename, join } from "node:path";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { configDir } from "./config.js";
 
 export const VERSION = "0.2.0";
 export const SKILLS_SOURCE = "apertis-ai/apertis-skills";
+export const SKILLS_CLI = "skills@1.10.1";
+export const PROFILE_FILES = [".zshrc", ".bashrc", ".bash_profile"];
 export const BLOCK_BEGIN = "# >>> apertis >>>";
 export const BLOCK_END = "# <<< apertis <<<";
 export const KEY_PATTERN = /^sk-[A-Za-z0-9_-]+$/;
@@ -13,6 +17,36 @@ export type Runner = (cmd: string, args: string[], env: NodeJS.ProcessEnv) => nu
 export function childEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const { APERTIS_API_KEY: _drop, ...rest } = env;
   return rest;
+}
+
+export function skillsEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return { ...childEnv(env), DISABLE_TELEMETRY: "1" };
+}
+
+export interface InitMarker {
+  createdConfig: boolean;
+  wroteKey: boolean;
+}
+
+export function markerPath(): string {
+  return join(configDir(), "init.json");
+}
+
+export function readMarker(): InitMarker | null {
+  try {
+    const m = JSON.parse(readFileSync(markerPath(), "utf8")) as Partial<InitMarker>;
+    return { createdConfig: m.createdConfig === true, wroteKey: m.wroteKey === true };
+  } catch {
+    return null;
+  }
+}
+
+export function writeMarker(m: InitMarker): void {
+  writeFileSync(markerPath(), JSON.stringify(m) + "\n", { mode: 0o600 });
+}
+
+export function removeMarker(): void {
+  if (existsSync(markerPath())) rmSync(markerPath());
 }
 
 export const spawnRunner: Runner = (cmd, args, env) => {
@@ -25,6 +59,7 @@ export const spawnRunner: Runner = (cmd, args, env) => {
 };
 
 export function envFileText(key: string): string {
+  if (!KEY_PATTERN.test(key)) throw new Error("refusing to write a key that is not sk- plus letters, digits, _ or -");
   return `export APERTIS_API_KEY='${key}'\n`;
 }
 
@@ -52,11 +87,15 @@ export function removeBlock(text: string): string {
   return text.slice(0, start) + text.slice(end);
 }
 
-export function profilePath(home: string, env: NodeJS.ProcessEnv): string | null {
-  if (process.platform === "win32") return null;
+export function profilePath(
+  home: string,
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform = process.platform,
+): string | null {
+  if (platform === "win32") return null;
   const shell = basename(env.SHELL ?? "");
   if (shell === "zsh") return join(home, ".zshrc");
-  if (shell === "bash") return join(home, ".bashrc");
+  if (shell === "bash") return join(home, platform === "darwin" ? ".bash_profile" : ".bashrc");
   return null;
 }
 

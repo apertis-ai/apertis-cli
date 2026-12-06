@@ -29,7 +29,7 @@ checks it against the API, and then:
 It ends with one line per step (`done`, `skipped` or `failed`) and exits non-zero when a step
 failed, printing the command to run by hand. The key is never printed (only `sk-…last4`), never
 passed to another program on its command line, and removed from the environment of the programs
-`init` starts.
+`init` starts. The skills CLI (pinned to `skills@1.10.1`) runs with `DISABLE_TELEMETRY=1`.
 
 | Flag | Description |
 |------|-------------|

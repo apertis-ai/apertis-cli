@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { initCommand, type InitDeps } from "../src/commands/init.js";
 import { uninstallCommand } from "../src/commands/uninstall.js";
-import { addBlock, removeBlock, BLOCK_BEGIN } from "../src/lib/install.js";
+import { addBlock, removeBlock, profilePath, envFileText, BLOCK_BEGIN } from "../src/lib/install.js";
 
 const KEY = "sk-fixtureKEY0123456789abcdefWXYZ";
 
@@ -62,8 +62,10 @@ describe("apertis init", () => {
     expect(calls.map((c) => c.cmd)).toEqual(["npm", "npx"]);
     expect(calls[0]!.args).toEqual(["install", "-g", "@apertis/cli@0.2.0"]);
     expect(calls[1]!.args).toEqual([
-      "-y", "skills", "add", "apertis-ai/apertis-skills", "-g", "-y", "-a", "claude-code",
+      "-y", "skills@1.10.1", "add", "apertis-ai/apertis-skills", "-g", "-y", "-a", "claude-code",
     ]);
+    expect(calls[1]!.env.DISABLE_TELEMETRY).toBe("1");
+    expect(calls[0]!.env.DISABLE_TELEMETRY).toBeUndefined();
   });
 
   it("never puts the key in output, a child's argv or a child's environment", async () => {
@@ -149,6 +151,27 @@ describe("apertis init", () => {
     await initCommand({ skipCli: true, skipSkills: true }, d);
     expect(JSON.parse(readFileSync(join(home, ".apertis", "config.json"), "utf8")).apiKey).toBe(KEY);
     expect(readFileSync(join(home, ".apertis", "env"), "utf8")).toContain(KEY);
+  });
+});
+
+describe("saved keys and shells", () => {
+  it("replaces a saved key that could break the env file instead of reusing it", async () => {
+    mkdirSync(join(home, ".apertis"));
+    writeFileSync(join(home, ".apertis", "config.json"), JSON.stringify({ apiKey: "sk-abc'; echo INJECTED; #" }));
+    const d = deps({ confirm: async () => false });
+    expect(await initCommand({ skipCli: true, skipSkills: true }, d)).toBe(0);
+    expect(readFileSync(join(home, ".apertis", "env"), "utf8")).toBe(`export APERTIS_API_KEY='${KEY}'\n`);
+  });
+
+  it("envFileText refuses a value with shell syntax", () => {
+    expect(() => envFileText("sk-a'b")).toThrow(/refusing/);
+  });
+
+  it("uses .bash_profile for bash on macOS and .bashrc elsewhere", () => {
+    expect(profilePath("/h", { SHELL: "/bin/bash" }, "darwin")).toBe("/h/.bash_profile");
+    expect(profilePath("/h", { SHELL: "/bin/bash" }, "linux")).toBe("/h/.bashrc");
+    expect(profilePath("/h", { SHELL: "/bin/zsh" }, "darwin")).toBe("/h/.zshrc");
+    expect(profilePath("/h", { SHELL: "/usr/bin/fish" }, "linux")).toBeNull();
   });
 });
 
