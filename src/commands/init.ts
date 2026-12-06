@@ -127,14 +127,11 @@ export async function initCommand(opts: InitOptions, deps: InitDeps): Promise<nu
     wroteKey = true;
     steps.push({ name: "key", status: "done", detail: `${maskKey(key)} saved to ${configPath()}` });
   }
-  writeMarker({
-    createdConfig: prev ? prev.createdConfig : !hadConfig,
-    wroteKey: (prev?.wroteKey ?? false) || wroteKey,
-  });
-
+  chmodSync(configDir(), 0o700);
   if (existsSync(envPath)) chmodSync(envPath, 0o600);
   writeFileSync(envPath, envFileText(key), { mode: 0o600 });
   chmodSync(envPath, 0o600);
+  let createdProfile: string | undefined;
   if (!profile) {
     steps.push({ name: "env", status: "skipped", detail: `add \`. "${envPath}"\` to your shell startup file` });
   } else {
@@ -143,6 +140,7 @@ export async function initCommand(opts: InitOptions, deps: InitDeps): Promise<nu
       if (hasBlock(text)) {
         steps.push({ name: "env", status: "done", detail: `${profile} already loads ${envPath}` });
       } else if (await ask(`Load APERTIS_API_KEY in new shells by adding two lines to ${profile}?`)) {
+        if (!existsSync(profile)) createdProfile = profile;
         writeFileSync(profile, addBlock(text, envPath), "latin1");
         steps.push({ name: "env", status: "done", detail: `${profile} loads ${envPath}; open a new terminal` });
       } else {
@@ -156,6 +154,13 @@ export async function initCommand(opts: InitOptions, deps: InitDeps): Promise<nu
       });
     }
   }
+
+  const keepProfile = prev?.createdProfile ?? createdProfile;
+  writeMarker({
+    createdConfig: prev ? prev.createdConfig : !hadConfig,
+    wroteKey: (prev?.wroteKey ?? false) || wroteKey,
+    ...(keepProfile ? { createdProfile: keepProfile } : {}),
+  });
 
   const child = skillsEnv(env);
   if (opts.skipCli) {

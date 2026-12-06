@@ -47,6 +47,7 @@ export async function uninstallCommand(opts: UninstallOptions, deps: UninstallDe
     );
   }
 
+  const marker = readMarker();
   const edited: string[] = [];
   const stuck: string[] = [];
   for (const name of PROFILE_FILES) {
@@ -57,7 +58,8 @@ export async function uninstallCommand(opts: UninstallOptions, deps: UninstallDe
       if (!hasBlock(text)) continue;
       let after = text;
       for (let next = removeBlock(after); next !== after; next = removeBlock(after)) after = next;
-      if (after !== text) writeFileSync(p, after, "latin1");
+      if (after === "" && marker?.createdProfile === p) rmSync(p);
+      else if (after !== text) writeFileSync(p, after, "latin1");
       (hasBlock(after) ? stuck : edited).push(p);
     } catch {
       stuck.push(p);
@@ -71,7 +73,6 @@ export async function uninstallCommand(opts: UninstallOptions, deps: UninstallDe
         : { name: "env", status: "skipped", detail: `no apertis block in ${PROFILE_FILES.join(", ")}` },
   );
 
-  const marker = readMarker();
   const removed: string[] = [];
   const envFile = join(configDir(), "env");
   if (existsSync(envFile)) {

@@ -121,6 +121,16 @@ describe("apertis uninstall", () => {
     expect(readFileSync(zshrc).equals(raw)).toBe(true);
   });
 
+  it("deletes a profile file init created and keeps one it only edited", async () => {
+    const created = join(home, ".zshrc");
+    rmSync(created);
+    rmSync(join(home, ".apertis"), { recursive: true });
+    await init(KEY);
+    expect(readFileSync(created, "utf8")).toContain("# >>> apertis >>>");
+    await uninstallCommand({ yes: true, skipSkills: true }, deps());
+    expect(existsSync(created)).toBe(false);
+  });
+
   it("exits non-zero when removing the skills fails", async () => {
     expect(await uninstallCommand({ yes: true }, deps({ run: () => 1 }))).toBe(1);
   });

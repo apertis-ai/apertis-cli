@@ -168,7 +168,9 @@ describe("saved keys and shells", () => {
   });
 
   it("uses .bash_profile for bash on macOS and .bashrc elsewhere", () => {
-    expect(profilePath("/h", { SHELL: "/bin/bash" }, "darwin")).toBe("/h/.bash_profile");
+    expect(profilePath(home, { SHELL: "/bin/bash" }, "darwin")).toBe(join(home, ".bash_profile"));
+    writeFileSync(join(home, ".profile"), "export P=1\n");
+    expect(profilePath(home, { SHELL: "/bin/bash" }, "darwin")).toBe(join(home, ".profile"));
     expect(profilePath("/h", { SHELL: "/bin/bash" }, "linux")).toBe("/h/.bashrc");
     expect(profilePath("/h", { SHELL: "/bin/zsh" }, "darwin")).toBe("/h/.zshrc");
     expect(profilePath("/h", { SHELL: "/usr/bin/fish" }, "linux")).toBeNull();

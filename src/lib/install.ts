@@ -7,7 +7,7 @@ import { configDir } from "./config.js";
 export const VERSION = "0.2.0";
 export const SKILLS_SOURCE = "apertis-ai/apertis-skills";
 export const SKILLS_CLI = "skills@1.10.1";
-export const PROFILE_FILES = [".zshrc", ".bashrc", ".bash_profile"];
+export const PROFILE_FILES = [".zshrc", ".bashrc", ".bash_profile", ".bash_login", ".profile"];
 export const BLOCK_BEGIN = "# >>> apertis >>>";
 export const BLOCK_END = "# <<< apertis <<<";
 export const KEY_PATTERN = /^sk-[A-Za-z0-9_-]+$/;
@@ -26,6 +26,7 @@ export function skillsEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 export interface InitMarker {
   createdConfig: boolean;
   wroteKey: boolean;
+  createdProfile?: string;
 }
 
 export function markerPath(): string {
@@ -35,7 +36,11 @@ export function markerPath(): string {
 export function readMarker(): InitMarker | null {
   try {
     const m = JSON.parse(readFileSync(markerPath(), "utf8")) as Partial<InitMarker>;
-    return { createdConfig: m.createdConfig === true, wroteKey: m.wroteKey === true };
+    return {
+      createdConfig: m.createdConfig === true,
+      wroteKey: m.wroteKey === true,
+      ...(typeof m.createdProfile === "string" ? { createdProfile: m.createdProfile } : {}),
+    };
   } catch {
     return null;
   }
@@ -95,7 +100,11 @@ export function profilePath(
   if (platform === "win32") return null;
   const shell = basename(env.SHELL ?? "");
   if (shell === "zsh") return join(home, ".zshrc");
-  if (shell === "bash") return join(home, platform === "darwin" ? ".bash_profile" : ".bashrc");
+  if (shell === "bash" && platform !== "darwin") return join(home, ".bashrc");
+  if (shell === "bash") {
+    const login = [".bash_profile", ".bash_login", ".profile"].map((f) => join(home, f));
+    return login.find((p) => existsSync(p)) ?? login[0]!;
+  }
   return null;
 }
 
